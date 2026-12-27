@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstring>
 #include <vector>
 
@@ -261,7 +262,8 @@ void Miot::update_property(uint32_t siid, uint32_t piid, const char *value) {
     (*it).second.func(MiotValue(parse_number<uint32_t>(value).value_or(0u)));
     break;
   case mvtFloat:
-    (*it).second.func(MiotValue(parse_number<float>(value).value_or(0.0f)));
+    // Zero is a valid particle reading. Report a malformed sample as unknown.
+    (*it).second.func(MiotValue(parse_number<float>(value).value_or(NAN)));
     break;
   case mvtString:
     (*it).second.func(MiotValue(value));

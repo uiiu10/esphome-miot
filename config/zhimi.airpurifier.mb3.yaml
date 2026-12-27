@@ -1,21 +1,3 @@
-external_components:
-  - source: github://uiiu10/esphome-miot@${mb3_revision}
-    components: [miot, mb3_fan]
-    refresh: never
-
-esp32:
-  board: esp32dev
-  framework:
-    type: esp-idf
-    sdkconfig_options:
-      CONFIG_FREERTOS_UNICORE: y
-    advanced:
-      ignore_efuse_custom_mac: true
-      ignore_efuse_mac_crc: true
-
-time:
-  - platform: homeassistant
-
 uart:
   tx_pin: GPIO17
   rx_pin: GPIO16
@@ -69,6 +51,7 @@ text_sensor:
   - platform: miot
     miot_siid: 2
     miot_piid: 1
+    id: device_fault
     name: "Device Fault"
     icon: mdi:fan-alert
     entity_category: diagnostic
@@ -80,23 +63,21 @@ text_sensor:
         - "3 -> No Sensor"
         - "4 -> Humidity Error"
         - "5 -> Temperature Error"
-  - platform: miot
-    miot_siid: 13
-    miot_piid: 8
-    name: "AQI State"
-    icon: mdi:information-outline
-    filters:
-      - map:
-        - "0 -> Best"
-        - "1 -> Good"
-        - "2 -> Normal"
-        - "3 -> Bad"
-        - "4 -> Worse"
-        - "5 -> Unhealthy"
+    on_value:
+      - lambda: |-
+          if (x == "No Sensor") id(pm25_density).publish_state(NAN);
   - platform: miot
     miot_siid: 13
     miot_piid: 5
-    name: "AQI Sensor State"
+    id: particle_status
+    internal: true
+    on_value:
+      - lambda: |-
+          if (x != "ready") {
+            id(pm25_density).publish_state(NAN);
+          } else if (id(device_fault).state != "No Sensor" && std::isnan(id(pm25_density).state)) {
+            id(miot_main).queue_command("get_properties 3 6");
+          }
 
 sensor:
   - platform: miot
@@ -109,10 +90,18 @@ sensor:
   - platform: miot
     miot_siid: 3
     miot_piid: 6
+    id: pm25_density
     name: "PM2.5 Density"
     unit_of_measurement: "µg/m³"
     device_class: pm25
     state_class: measurement
+    filters:
+      - lambda: |-
+          if (id(device_fault).state == "No Sensor" ||
+              (id(particle_status).has_state() && id(particle_status).state != "ready") ||
+              !std::isfinite(x) || x < 0 || x > 600) return NAN;
+          return x;
+      - timeout: 150s
   - platform: miot
     miot_siid: 3
     miot_piid: 8
@@ -125,6 +114,7 @@ sensor:
     miot_siid: 4
     miot_piid: 3
     name: "Filter Life Level"
+    entity_category: diagnostic
     unit_of_measurement: "%"
     icon: mdi:air-filter
   - platform: miot
@@ -132,13 +122,21 @@ sensor:
     miot_piid: 5
     name: "Filter Used Time"
     entity_category: diagnostic
-    unit_of_measurement: "h"
+    device_class: duration
+    unit_of_measurement: d
+    accuracy_decimals: 3
+    filters:
+      - lambda: return x / 24.0f;
   - platform: miot
     miot_siid: 12
     miot_piid: 1
     name: "Use Time"
     entity_category: diagnostic
-    unit_of_measurement: "s"
+    device_class: duration
+    unit_of_measurement: d
+    accuracy_decimals: 3
+    filters:
+      - lambda: return x / 86400.0f;
     icon: mdi:progress-clock
   - platform: miot
     miot_siid: 10
@@ -150,12 +148,8 @@ sensor:
     miot_siid: 13
     miot_piid: 1
     name: "Total Purified Volume"
+    entity_category: diagnostic
     unit_of_measurement: "m³"
-    state_class: measurement
-  - platform: miot
-    miot_siid: 13
-    miot_piid: 2
-    name: "Average AQI"
     state_class: measurement
 
 button:
