@@ -19,13 +19,6 @@
 #include "esphome/components/time/real_time_clock.h"
 #endif
 
-/*
- * TODO
- * add "access" to components? read/write/notify
- * automations?
- * reboot mcu on ota reboot
- */
-
 namespace esphome {
 namespace miot {
 
@@ -52,8 +45,7 @@ void Miot::setup() {
     rx_count_ = 0;
   }
 
-  // these two commands have to be the first two in that order to get
-  // the deerma.humidifier.jsq5 mcu into its main app loop
+  // Preserve the MIoT startup exchange before requesting the controller version.
   queue_net_change_command(true);
   queue_command("none");
 
@@ -464,8 +456,7 @@ void Miot::process_message_() {
     global_preferences->reset();
     App.safe_reboot();
   } else if (cmd.size() < 3 || !std::islower(cmd[0]) || !std::islower(cmd[1]) || !std::islower(cmd[2])) {
-    // required for deerma.humidifier.jsq5 and other devices with picky MCUs
-    // that enforce MIoT spec compliance, and print e.g. debug info over UART.
+    // Diagnostic UART text can arrive between protocol messages.
     mcu_log("Invalid command '%s'", get_printable_rx_message().c_str());
     send_reply_("error");
   } else {
